@@ -16,6 +16,7 @@ from backend.memory.embedder import BgeSmallZhEmbedder
 from backend.memory.extractor import MemoryExtractor
 from backend.memory.manager import MemoryManager
 from backend.obs.trace import TraceWriter
+from backend.rag.knowledge import KnowledgeBase
 from backend.tools.builtin.notes import build_tools as build_note_tools
 from backend.tools.builtin.time_tool import build_tool as build_time_tool
 from backend.tools.registry import ToolRegistry
@@ -35,6 +36,7 @@ def build_runtime(settings: Settings | None = None, adapter=None, *, memory: boo
     for spec in build_note_tools(store, settings.default_tool_timeout_s):
         registry.register(spec)
 
+    embedder = BgeSmallZhEmbedder()
     memory_manager = None
     summarizer = None
     if memory:
@@ -42,10 +44,15 @@ def build_runtime(settings: Settings | None = None, adapter=None, *, memory: boo
         aux_adapter = OpenAICompatAdapter(
             settings.llama_base_url, settings.llama_model, temperature=0.1, max_tokens=500
         )
-        memory_manager = MemoryManager(
-            store, BgeSmallZhEmbedder(), MemoryExtractor(aux_adapter)
-        )
+        memory_manager = MemoryManager(store, embedder, MemoryExtractor(aux_adapter))
         summarizer = SessionSummarizer(store, aux_adapter)
+
+    knowledge_base = KnowledgeBase(store, embedder)
+    if store.knowledge_stats()["chunks"] == 0:
+        # 首次启动：把 knowledge/ 下的 markdown 建索引
+        stats = knowledge_base.index_dir(settings.knowledge_dir)
+        if stats["chunks"]:
+            print(f"[kb] 已索引 {stats['docs']} 个文档 / {stats['chunks']} 个块")
 
     loop = AgentLoop(
         adapter=adapter,
@@ -57,6 +64,7 @@ def build_runtime(settings: Settings | None = None, adapter=None, *, memory: boo
         tracer=TraceWriter(settings.trace_dir),
         memory_manager=memory_manager,
         summarizer=summarizer,
+        knowledge_base=knowledge_base,
     )
     return settings, store, loop
 
@@ -90,7 +98,17 @@ async def main_async(args) -> int:
         if text in ("/exit", "/quit"):
             break
         if text == "/help":
-            print("/exit 退出 | /memory 查看长期记忆 | /memory del <id> 删除一条")
+            print("/exit 退出 | /memory 查看长期记忆 | /memory del <id> 删除一条 | /kb 知识库 | /kb reindex 重建索引")
+            continue
+        if text == "/kb":
+            st = store.knowledge_stats()
+            print(f"知识库：{st['docs']} 个文档 / {st['chunks']} 个块")
+            for d in store.list_knowledge_docs():
+                print(f"  - {d['doc_key']}  《{d['title']}》")
+            continue
+        if text == "/kb reindex":
+            stats = KnowledgeBase(store, loop.knowledge_base.embedder).index_dir(settings.knowledge_dir) if loop.knowledge_base else None
+            print(f"已重建索引：{stats}")
             continue
         if text == "/memory":
             _print_memories(store)

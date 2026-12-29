@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     default_tool_timeout_s: float = 5.0
     db_path: str = "data/preserver.db"
     trace_dir: str = "traces"
+    knowledge_dir: str = "knowledge"
     character_path: str = "characters/presever.md"
     temperature: float = 0.6
     max_tokens_per_turn: int = 1024

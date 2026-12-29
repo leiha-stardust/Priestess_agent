@@ -63,6 +63,23 @@ CREATE TABLE IF NOT EXISTS session_summaries(
     created_at TEXT NOT NULL,
     updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS knowledge_docs(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_key TEXT UNIQUE,
+    title TEXT,
+    source TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS knowledge_chunks(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    doc_id INTEGER NOT NULL,
+    ord INTEGER NOT NULL,
+    heading TEXT,
+    text TEXT NOT NULL,
+    embedding BLOB,
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -316,3 +333,66 @@ class Store:
                 (session_id, content, upto_message_id, now, now),
             )
             self._con.commit()
+
+    # ---------- knowledge base (RAG) ----------
+    def upsert_knowledge_doc(self, doc_key: str, title: str, source: str | None = None) -> int:
+        now = _now()
+        with self._lock:
+            row = self._con.execute("SELECT id FROM knowledge_docs WHERE doc_key=?", (doc_key,)).fetchone()
+            if row:
+                doc_id = int(row["id"])
+                self._con.execute(
+                    "UPDATE knowledge_docs SET title=?, source=?, updated_at=? WHERE id=?",
+                    (title, source, now, doc_id),
+                )
+                self._con.execute("DELETE FROM knowledge_chunks WHERE doc_id=?", (doc_id,))
+            else:
+                cur = self._con.execute(
+                    "INSERT INTO knowledge_docs(doc_key, title, source, created_at, updated_at) VALUES (?,?,?,?,?)",
+                    (doc_key, title, source, now, now),
+                )
+                doc_id = int(cur.lastrowid)
+            self._con.commit()
+            return doc_id
+
+    def add_knowledge_chunk(
+        self, doc_id: int, ord_: int, heading: str, text: str, embedding: bytes | None = None
+    ) -> int:
+        with self._lock:
+            cur = self._con.execute(
+                "INSERT INTO knowledge_chunks(doc_id, ord, heading, text, embedding, created_at)"
+                " VALUES (?,?,?,?,?,?)",
+                (doc_id, ord_, heading, text, embedding, _now()),
+            )
+            self._con.commit()
+            return int(cur.lastrowid)
+
+    def list_knowledge_docs(self) -> list[dict]:
+        rows = self._con.execute(
+            "SELECT id, doc_key, title, source, created_at, updated_at FROM knowledge_docs ORDER BY id"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def list_knowledge_chunks(self, doc_id: int | None = None) -> list[dict]:
+        sql = (
+            "SELECT c.id, c.doc_id, c.ord, c.heading, c.text, c.embedding, d.title, d.doc_key"
+            " FROM knowledge_chunks c JOIN knowledge_docs d ON d.id = c.doc_id"
+        )
+        args: list = []
+        if doc_id is not None:
+            sql += " WHERE c.doc_id=?"
+            args.append(doc_id)
+        sql += " ORDER BY c.doc_id, c.ord"
+        return [dict(r) for r in self._con.execute(sql, args).fetchall()]
+
+    def clear_knowledge(self) -> None:
+        with self._lock:
+            self._con.execute("DELETE FROM knowledge_chunks")
+            self._con.execute("DELETE FROM knowledge_docs")
+            self._con.commit()
+
+    def knowledge_stats(self) -> dict:
+        docs = self._con.execute("SELECT COUNT(*) AS n FROM knowledge_docs").fetchone()["n"]
+        chunks = self._con.execute("SELECT COUNT(*) AS n FROM knowledge_chunks").fetchone()["n"]
+        return {"docs": int(docs), "chunks": int(chunks)}
+

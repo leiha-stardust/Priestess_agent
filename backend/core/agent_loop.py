@@ -26,6 +26,7 @@ class AgentLoop:
         tracer=None,
         memory_manager=None,
         summarizer=None,
+        knowledge_base=None,
     ):
         self.adapter = adapter
         self.registry = registry
@@ -36,6 +37,7 @@ class AgentLoop:
         self.tracer = tracer
         self.memory_manager = memory_manager
         self.summarizer = summarizer
+        self.knowledge_base = knowledge_base
 
     async def run(self, session_id: str, user_input: str) -> AsyncIterator[AgentEvent]:
         t0 = time.monotonic()
@@ -49,10 +51,16 @@ class AgentLoop:
                 memory_block = self.memory_manager.build_block(user_input)
             except Exception:
                 memory_block = ""
+        knowledge_block = ""
+        if self.knowledge_base is not None:
+            try:
+                knowledge_block = self.knowledge_base.build_block(user_input)
+            except Exception:
+                knowledge_block = ""
         context = self.context_manager.build(
             system=self.prompt_manager.system_prompt(),
             memory=memory_block,
-            knowledge="",
+            knowledge=knowledge_block,
             history=history,
             user_input=user_input,
             summary=summary_text,
