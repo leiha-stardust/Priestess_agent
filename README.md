@@ -7,7 +7,7 @@
 - [x] W0 Day-1：llama.cpp + Qwen3.5-4B Q4_K_M 本地推理跑通（~55–73 tok/s，显存 ~3.2GB，工具调用可用）
 - [x] 环境：conda env `preserver`（Python 3.11 + torch 2.14.1+cu132 + transformers 5.27.1 + peft/trl/unsloth）
 - [x] W1：Harness 竖切片（ModelAdapter / PromptManager / ContextManager / AgentLoop / ToolRegistry / SQLite / trace / CLI）—— 27 个 pytest 全绿；真模型 4 轮冒烟通过（get_time / note_create / note_list）
-- [ ] W2：角色层 + 记忆 v1
+- [x] W2：长期记忆 v1（抽取 → 去重/裁决取代 → 召回打分 → 注入；`/memory` 管理；会话摘要）—— 44 个 pytest 全绿；记忆评测 12/12；真模型跨会话召回通过
 - [ ] W3：RAG
 - [ ] W4：评测基建 + base 基线
 - [ ] W5：数据 + QLoRA + 量化 + 复测
@@ -16,11 +16,12 @@
 ## 目录
 
 ```
-backend/         Agent Harness：config / schemas / llm / core / tools / db / obs / cli
+backend/         Agent Harness：config / schemas / llm / core / tools / memory / db / obs / cli
 characters/      角色卡（presever.md）
-tests/           pytest（FakeModel，不依赖真模型）
-docs/            设计文档、Day-1 记录、环境记录、W1 报告
-scripts/         Day-1 冒烟、W1 冒烟、环境安装脚本
+eval/            记忆评测场景与运行器（eval/run_memory_eval.py）
+tests/           pytest（FakeModel，不依赖真模型；44 个）
+docs/            设计文档、Day-1、环境、W1/W2 报告、技术总览
+scripts/         Day-1 / W1 / W2 冒烟、环境安装脚本
 requirements.lock.txt
 models/          本地 GGUF（不进 git）
 tools/           llama.cpp 二进制（不进 git）
