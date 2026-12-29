@@ -48,11 +48,13 @@ class ContextManager:
         reserve_output: int = 800,
         memory_cap: int = 300,
         knowledge_cap: int = 800,
+        summary_cap: int = 400,
     ):
         self.total_limit = total_limit
         self.reserve_output = reserve_output
         self.memory_cap = memory_cap
         self.knowledge_cap = knowledge_cap
+        self.summary_cap = summary_cap
 
     def build(
         self,
@@ -62,13 +64,17 @@ class ContextManager:
         knowledge: str,
         history: list[Message],
         user_input: str,
+        summary: str = "",
     ) -> list[Message]:
         budget = self.total_limit - self.reserve_output
 
         mem = truncate_text(memory, self.memory_cap) if memory else ""
         know = truncate_text(knowledge, self.knowledge_cap) if knowledge else ""
+        summ = truncate_text(summary, self.summary_cap) if summary else ""
 
         system_text = system
+        if summ:
+            system_text += "\n\n【此前对话的摘要】\n" + summ
         if mem:
             system_text += "\n\n【关于用户 / 关系的长期记忆】\n" + mem
         if know:

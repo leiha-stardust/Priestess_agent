@@ -12,6 +12,7 @@ class Message:
     content: str = ""
     tool_calls: list[dict] | None = None
     tool_call_id: str | None = None
+    id: int | None = None
 
     def to_openai(self) -> dict:
         d: dict[str, Any] = {"role": self.role, "content": self.content}

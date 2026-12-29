@@ -42,6 +42,27 @@ CREATE TABLE IF NOT EXISTS notes(
     text TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS memories(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    content TEXT NOT NULL,
+    source_session_id TEXT,
+    source_message_id INTEGER,
+    importance REAL DEFAULT 0.5,
+    embedding BLOB,
+    valid_from TEXT,
+    valid_to TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT,
+    deleted_at TEXT
+);
+CREATE TABLE IF NOT EXISTS session_summaries(
+    session_id TEXT PRIMARY KEY,
+    content TEXT NOT NULL,
+    upto_message_id INTEGER,
+    created_at TEXT NOT NULL,
+    updated_at TEXT
+);
 """
 
 
@@ -79,9 +100,9 @@ class Store:
         return row is not None
 
     # ---------- messages ----------
-    def add_message(self, session_id: str, msg: Message) -> None:
+    def add_message(self, session_id: str, msg: Message) -> int:
         with self._lock:
-            self._con.execute(
+            cur = self._con.execute(
                 "INSERT INTO messages(session_id, role, content, tool_calls_json, tool_call_id, created_at)"
                 " VALUES (?,?,?,?,?,?)",
                 (
@@ -94,13 +115,19 @@ class Store:
                 ),
             )
             self._con.commit()
+            return int(cur.lastrowid)
 
-    def list_messages(self, session_id: str) -> list[Message]:
-        rows = self._con.execute(
-            "SELECT role, content, tool_calls_json, tool_call_id FROM messages"
-            " WHERE session_id=? ORDER BY id",
-            (session_id,),
-        ).fetchall()
+    def list_messages(self, session_id: str, after_id: int | None = None) -> list[Message]:
+        sql = (
+            "SELECT id, role, content, tool_calls_json, tool_call_id FROM messages"
+            " WHERE session_id=?"
+        )
+        args: list = [session_id]
+        if after_id:
+            sql += " AND id > ?"
+            args.append(after_id)
+        sql += " ORDER BY id"
+        rows = self._con.execute(sql, args).fetchall()
         out: list[Message] = []
         for r in rows:
             out.append(
@@ -109,6 +136,7 @@ class Store:
                     content=r["content"] or "",
                     tool_calls=json.loads(r["tool_calls_json"]) if r["tool_calls_json"] else None,
                     tool_call_id=r["tool_call_id"],
+                    id=r["id"],
                 )
             )
         return out
@@ -175,3 +203,116 @@ class Store:
             cur = self._con.execute("DELETE FROM notes WHERE id=?", (note_id,))
             self._con.commit()
             return cur.rowcount > 0
+
+    # ---------- memories ----------
+    @staticmethod
+    def _row_to_memory(r) -> dict:
+        return {
+            "id": r["id"],
+            "kind": r["kind"],
+            "content": r["content"],
+            "source_session_id": r["source_session_id"],
+            "source_message_id": r["source_message_id"],
+            "importance": r["importance"],
+            "embedding": r["embedding"],
+            "valid_from": r["valid_from"],
+            "valid_to": r["valid_to"],
+            "created_at": r["created_at"],
+            "updated_at": r["updated_at"],
+            "deleted_at": r["deleted_at"],
+        }
+
+    def add_memory(
+        self,
+        *,
+        kind: str,
+        content: str,
+        source_session_id: str | None = None,
+        source_message_id: int | None = None,
+        importance: float = 0.5,
+        embedding: bytes | None = None,
+    ) -> int:
+        now = _now()
+        with self._lock:
+            cur = self._con.execute(
+                "INSERT INTO memories(kind, content, source_session_id, source_message_id,"
+                " importance, embedding, valid_from, created_at)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (
+                    kind,
+                    content,
+                    source_session_id,
+                    source_message_id,
+                    float(importance),
+                    embedding,
+                    now,
+                    now,
+                ),
+            )
+            self._con.commit()
+            return int(cur.lastrowid)
+
+    def list_memories(
+        self,
+        kind: str | None = None,
+        include_closed: bool = False,
+        include_deleted: bool = False,
+    ) -> list[dict]:
+        sql = "SELECT * FROM memories WHERE 1=1"
+        args: list = []
+        if kind:
+            sql += " AND kind=?"
+            args.append(kind)
+        if not include_closed:
+            sql += " AND valid_to IS NULL"
+        if not include_deleted:
+            sql += " AND deleted_at IS NULL"
+        sql += " ORDER BY id"
+        rows = self._con.execute(sql, args).fetchall()
+        return [self._row_to_memory(r) for r in rows]
+
+    def get_memory(self, memory_id: int) -> dict | None:
+        r = self._con.execute("SELECT * FROM memories WHERE id=?", (memory_id,)).fetchone()
+        return self._row_to_memory(r) if r else None
+
+    def close_memory(self, memory_id: int) -> bool:
+        now = _now()
+        with self._lock:
+            cur = self._con.execute(
+                "UPDATE memories SET valid_to=?, updated_at=? WHERE id=? AND valid_to IS NULL",
+                (now, now, memory_id),
+            )
+            self._con.commit()
+            return cur.rowcount > 0
+
+    def delete_memory(self, memory_id: int) -> bool:
+        now = _now()
+        with self._lock:
+            cur = self._con.execute(
+                "UPDATE memories SET deleted_at=?, updated_at=? WHERE id=? AND deleted_at IS NULL",
+                (now, now, memory_id),
+            )
+            self._con.commit()
+            return cur.rowcount > 0
+
+    # ---------- session summaries ----------
+    def get_summary(self, session_id: str) -> tuple[str, int | None]:
+        r = self._con.execute(
+            "SELECT content, upto_message_id FROM session_summaries WHERE session_id=?",
+            (session_id,),
+        ).fetchone()
+        if not r:
+            return "", None
+        return r["content"] or "", r["upto_message_id"]
+
+    def set_summary(self, session_id: str, content: str, upto_message_id: int | None) -> None:
+        now = _now()
+        with self._lock:
+            self._con.execute(
+                "INSERT INTO session_summaries(session_id, content, upto_message_id, created_at, updated_at)"
+                " VALUES (?,?,?,?,?)"
+                " ON CONFLICT(session_id) DO UPDATE SET content=excluded.content,"
+                " upto_message_id=excluded.upto_message_id, updated_at=excluded.updated_at",
+                (session_id, content, upto_message_id, now, now),
+            )
+            self._con.commit()

@@ -24,6 +24,8 @@ class AgentLoop:
         store,
         settings,
         tracer=None,
+        memory_manager=None,
+        summarizer=None,
     ):
         self.adapter = adapter
         self.registry = registry
@@ -32,25 +34,37 @@ class AgentLoop:
         self.store = store
         self.settings = settings
         self.tracer = tracer
+        self.memory_manager = memory_manager
+        self.summarizer = summarizer
 
     async def run(self, session_id: str, user_input: str) -> AsyncIterator[AgentEvent]:
         t0 = time.monotonic()
         deadline = t0 + self.settings.turn_timeout_s
-        history = self.store.list_messages(session_id)
+
+        summary_text, upto_id = self.store.get_summary(session_id)
+        history = self.store.list_messages(session_id, after_id=upto_id)
+        memory_block = ""
+        if self.memory_manager is not None:
+            try:
+                memory_block = self.memory_manager.build_block(user_input)
+            except Exception:
+                memory_block = ""
         context = self.context_manager.build(
             system=self.prompt_manager.system_prompt(),
-            memory="",
+            memory=memory_block,
             knowledge="",
             history=history,
             user_input=user_input,
+            summary=summary_text,
         )
-        self.store.add_message(session_id, Message("user", user_input))
+        user_msg_id = self.store.add_message(session_id, Message("user", user_input))
         messages: list[Message] = list(context)
 
         usage_in = 0
         usage_out = 0
         seen_calls: set[tuple[str, str]] = set()
         finished_reason = "max_steps"
+        final_text = ""
 
         for step in range(1, self.settings.max_steps + 1):
             if time.monotonic() >= deadline:
@@ -104,6 +118,7 @@ class AgentLoop:
             if not result.tool_calls:
                 self.store.add_message(session_id, Message("assistant", result.text))
                 finished_reason = result.finish_reason or "stop"
+                final_text = result.text
                 break
 
             assistant_msg = Message(
@@ -158,6 +173,23 @@ class AgentLoop:
 
             if stop_turn:
                 break
+
+        if finished_reason == "stop" and final_text:
+            if self.memory_manager is not None:
+                try:
+                    await self.memory_manager.remember_turn(
+                        session_id=session_id,
+                        user_text=user_input,
+                        assistant_text=final_text,
+                        source_message_id=user_msg_id,
+                    )
+                except Exception:
+                    pass
+            if self.summarizer is not None:
+                try:
+                    await self.summarizer.maybe_summarize(session_id)
+                except Exception:
+                    pass
 
         yield AgentEvent(
             "turn_end",

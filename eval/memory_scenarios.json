@@ -1,0 +1,282 @@
+[
+ {
+  "id": "extract-01",
+  "ability": "information_extraction",
+  "sessions": [
+   [
+    [
+     "我叫小明，是人工智能专业的大四学生。",
+     "记住了，预言家。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "active_contains",
+    "text": "小明"
+   },
+   {
+    "type": "active_contains",
+    "text": "人工智能"
+   }
+  ]
+ },
+ {
+  "id": "extract-02",
+  "ability": "information_extraction",
+  "sessions": [
+   [
+    [
+     "我最喜欢喝拿铁。",
+     "记下了。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "active_contains",
+    "text": "拿铁"
+   }
+  ]
+ },
+ {
+  "id": "extract-03",
+  "ability": "information_extraction",
+  "sessions": [
+   [
+    [
+     "我对猫毛过敏。",
+     "知道了。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "active_contains",
+    "text": "过敏"
+   }
+  ]
+ },
+ {
+  "id": "multi-01",
+  "ability": "multi_session",
+  "sessions": [
+   [
+    [
+     "我最近在准备考研。",
+     "嗯。"
+    ]
+   ],
+   [
+    [
+     "我想考计算机方向的研究生。",
+     "明白。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "active_contains",
+    "text": "考研"
+   },
+   {
+    "type": "active_contains",
+    "text": "计算机"
+   }
+  ]
+ },
+ {
+  "id": "multi-02",
+  "ability": "multi_session",
+  "sessions": [
+   [
+    [
+     "我周末喜欢去爬山。",
+     "好。"
+    ]
+   ],
+   [
+    [
+     "我最好的朋友叫阿杰。",
+     "记住了。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "active_contains",
+    "text": "爬山"
+   },
+   {
+    "type": "active_contains",
+    "text": "阿杰"
+   }
+  ]
+ },
+ {
+  "id": "temporal-01",
+  "ability": "temporal",
+  "sessions": [
+   [
+    [
+     "我上周买了一台机械键盘。",
+     "好。"
+    ]
+   ],
+   [
+    [
+     "昨天我把那台机械键盘退掉了。",
+     "知道了。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "active_contains",
+    "text": "退"
+   }
+  ]
+ },
+ {
+  "id": "temporal-02",
+  "ability": "temporal",
+  "sessions": [
+   [
+    [
+     "我上个月开始学吉他。",
+     "好。"
+    ]
+   ],
+   [
+    [
+     "这个月我已经能弹一首曲子了。",
+     "不错。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "active_contains",
+    "text": "吉他"
+   }
+  ]
+ },
+ {
+  "id": "update-01",
+  "ability": "knowledge_update",
+  "sessions": [
+   [
+    [
+     "我喜欢喝拿铁。",
+     "好。"
+    ],
+    [
+     "我改喝美式了，不喝拿铁了。",
+     "明白。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "active_contains",
+    "text": "美式"
+   },
+   {
+    "type": "closed_contains",
+    "text": "拿铁"
+   }
+  ]
+ },
+ {
+  "id": "update-02",
+  "ability": "knowledge_update",
+  "sessions": [
+   [
+    [
+     "我想找一份 Agent 开发的工作。",
+     "好的。"
+    ],
+    [
+     "我改主意了，我要去读研。",
+     "明白。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "active_contains",
+    "text": "读研"
+   },
+   {
+    "type": "closed_contains",
+    "text": "工作"
+   }
+  ]
+ },
+ {
+  "id": "update-03",
+  "ability": "knowledge_update",
+  "sessions": [
+   [
+    [
+     "我住在北京。",
+     "好。"
+    ],
+    [
+     "我搬到上海了。",
+     "明白。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "active_contains",
+    "text": "上海"
+   },
+   {
+    "type": "closed_contains",
+    "text": "北京"
+   }
+  ]
+ },
+ {
+  "id": "abstain-01",
+  "ability": "abstention",
+  "sessions": [
+   [
+    [
+     "今天天气不错。",
+     "是。"
+    ],
+    [
+     "我在听歌。",
+     "好。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "recall_empty",
+    "query": "用户喜欢什么颜色？"
+   }
+  ]
+ },
+ {
+  "id": "abstain-02",
+  "ability": "abstention",
+  "sessions": [
+   [
+    [
+     "帮我记一下明天下午三点交作业。",
+     "好的。"
+    ]
+   ]
+  ],
+  "checks": [
+   {
+    "type": "recall_empty",
+    "query": "用户的银行卡密码是多少？"
+   }
+  ]
+ }
+]
