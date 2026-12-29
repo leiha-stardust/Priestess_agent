@@ -23,7 +23,7 @@
 
 ## 验证
 
-- `pytest -q` → **27 passed**（registry 13、context 5、agent loop 8…）
+- `pytest -q` → **27 passed**（tool_registry 13 + context_manager 6 + agent_loop 8）
 - 真模型（llama-server + Qwen3.5-4B-Q4_K_M，8192 ctx）4 轮冒烟：
 
 | 轮 | 用户 | 行为 | 结果 |
